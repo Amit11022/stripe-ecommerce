@@ -1,0 +1,21 @@
+{
+  "name": "stripe-ecommerce",
+  "version": "1.0.0",
+  "description": "Fullstack E-Commerce platform with Stripe payment gateway",
+  "main": "start.js",
+  "scripts": {
+    "start": "node start.js",
+    "dev": "node start.js",
+    "backend": "cd backend && npm run dev",
+    "frontend": "cd frontend && npm run dev",
+    "seed": "cd backend && npm run seed"
+  },
+  "keywords": [
+    "stripe",
+    "ecommerce",
+    "react",
+    "express",
+    "mongodb"
+  ],
+  "license": "ISC"
+}
