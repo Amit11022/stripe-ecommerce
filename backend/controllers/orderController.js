@@ -18,6 +18,11 @@ const getClientUrl = (req) => {
     if (origin && (origin.startsWith("http://") || origin.startsWith("https://"))) {
         return origin.replace(/\/$/, "");
     }
+    const forwardedHost = req.headers?.["x-forwarded-host"];
+    if (forwardedHost) {
+        const proto = req.headers?.["x-forwarded-proto"] || "https";
+        return `${proto}://${forwardedHost}`.replace(/\/$/, "");
+    }
     return (process.env.CLIENT_URL || "http://localhost:5173").replace(/\/$/, "");
 };
 

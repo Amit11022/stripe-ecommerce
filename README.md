@@ -57,6 +57,32 @@ This project is configured to support both live/test Stripe Hosted Checkout and 
 
 ---
 
+## ▲ Deploying on Vercel
+
+This repository is configured via [`vercel.json`](vercel.json) and [`api/index.js`](api/index.js) to deploy both the Vite/React frontend and Express API + Stripe webhook as a single Vercel project:
+
+1. **Database (MongoDB Atlas):**
+   - Localhost MongoDB (`mongodb://localhost:27017`) is unreachable from Vercel serverless functions. Create a free cluster on MongoDB Atlas, allow network access (`0.0.0.0/0`), and copy the `mongodb+srv://...` URI.
+   - Seed the Atlas database once from your local machine:
+     ```bash
+     MONGO_URI="mongodb+srv://..." npm run seed
+     ```
+2. **Import Repo on Vercel:**
+   - Import `Amit11022/stripe-ecommerce` at https://vercel.com/new (leave Root Directory as `./`).
+   - Add these Environment Variables in **Project Settings → Environment Variables**:
+     - `MONGO_URI` (`mongodb+srv://...`)
+     - `JWT_SECRET`
+     - `STRIPE_SECRET_KEY` (`sk_test_...` or `sk_live_...`)
+     - `STRIPE_PUBLISHABLE_KEY` (`pk_test_...` or `pk_live_...`)
+     - `STRIPE_WEBHOOK_SECRET` (`whsec_...` from Stripe Dashboard webhook)
+     - Optional SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM`
+     - Optional `CLIENT_URL` (`https://<your-project>.vercel.app`, auto-detected from request origin/host if omitted)
+3. **Configure Production Stripe Webhook:**
+   - In Stripe Dashboard → **Developers → Webhooks → Add endpoint**, set URL to `https://<your-project>.vercel.app/api/orders/webhook` and listen for `checkout.session.completed`, `checkout.session.expired`, and `checkout.session.async_payment_failed`.
+   - Copy the signing secret (`whsec_...`) into Vercel's `STRIPE_WEBHOOK_SECRET` variable and redeploy.
+
+---
+
 ## 🏗️ Architecture
 
 ```
