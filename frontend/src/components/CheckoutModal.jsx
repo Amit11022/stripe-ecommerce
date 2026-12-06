@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import { useState } from "react";
+import { calculateOrderSummary } from "../utils/pricing";
 
 export default function CheckoutModal({
   isOpen,
@@ -11,8 +12,6 @@ export default function CheckoutModal({
   stripeConfig,
   loading = false
 }) {
-  if (!isOpen) return null;
-
   const [address, setAddress] = useState({
     name: user?.name || "Alex Johnson",
     street: "742 Evergreen Terrace",
@@ -22,12 +21,15 @@ export default function CheckoutModal({
     country: "IN"
   });
 
-  const [useDemoMode, setUseDemoMode] = useState(!stripeConfig?.isConfigured);
+  const [paymentOptionOverride, setPaymentOptionOverride] = useState(null);
+  const paymentOption =
+    paymentOptionOverride ?? (stripeConfig?.isConfigured ? "stripe" : "demo");
+  const useDemoMode = paymentOption === "demo";
+  const simulateFailure = paymentOption === "fail";
 
-  const isFreeShipping = cartTotal >= 999;
-  const shippingCost = isFreeShipping ? 0 : 99;
-  const taxAmount = Math.round(cartTotal * 0.10);
-  const finalTotal = cartTotal + shippingCost + taxAmount;
+  if (!isOpen) return null;
+
+  const { isFreeShipping, shippingCost, taxAmount, finalTotal } = calculateOrderSummary(cartTotal);
 
   const handleFillDemo = () => {
     setAddress({
@@ -42,7 +44,7 @@ export default function CheckoutModal({
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onProcessCheckout(address, useDemoMode);
+    onProcessCheckout(address, useDemoMode, simulateFailure);
   };
 
   return (
@@ -186,12 +188,12 @@ export default function CheckoutModal({
                 <div className="payment-mode-box">
                   <h4>Payment Gateway</h4>
                   <div className="gateway-choice">
-                    <label className={`gateway-option ${!useDemoMode ? 'active' : ''}`}>
+                    <label className={`gateway-option ${paymentOption === "stripe" ? "active" : ""}`}>
                       <input
                         type="radio"
                         name="paymode"
-                        checked={!useDemoMode}
-                        onChange={() => setUseDemoMode(false)}
+                        checked={paymentOption === "stripe"}
+                        onChange={() => setPaymentOptionOverride("stripe")}
                       />
                       <div className="option-label">
                         <strong>Stripe Hosted Checkout</strong>
@@ -203,17 +205,32 @@ export default function CheckoutModal({
                       </div>
                     </label>
 
-                    <label className={`gateway-option ${useDemoMode ? 'active' : ''}`}>
+                    <label className={`gateway-option ${paymentOption === "demo" ? "active" : ""}`}>
                       <input
                         type="radio"
                         name="paymode"
-                        checked={useDemoMode}
-                        onChange={() => setUseDemoMode(true)}
+                        checked={paymentOption === "demo"}
+                        onChange={() => setPaymentOptionOverride("demo")}
                       />
                       <div className="option-label">
                         <strong>Instant Test Simulator</strong>
                         <span className="option-desc">
-                          1-Click simulated checkout with immediate order confirmation
+                          1-Click simulated checkout with immediate order confirmation &amp; email
+                        </span>
+                      </div>
+                    </label>
+
+                    <label className={`gateway-option ${paymentOption === "fail" ? "active" : ""}`}>
+                      <input
+                        type="radio"
+                        name="paymode"
+                        checked={paymentOption === "fail"}
+                        onChange={() => setPaymentOptionOverride("fail")}
+                      />
+                      <div className="option-label">
+                        <strong>Simulate Payment Failure</strong>
+                        <span className="option-desc">
+                          Tests card decline handling and Payment Failure page (cart stays intact)
                         </span>
                       </div>
                     </label>

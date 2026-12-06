@@ -163,6 +163,58 @@ const orderSchema = new mongoose.Schema(
                 "cancelled"
             ],
             default: "pending"
+        },
+
+        invoice_number: {
+            type: String,
+            default: ""
+        },
+
+        failure_reason: {
+            type: String,
+            default: ""
+        },
+
+        email_confirmation: {
+            sent: { type: Boolean, default: false },
+            sent_at: { type: Date, default: null },
+            recipient: { type: String, default: "" },
+            subject: { type: String, default: "" },
+            message_id: { type: String, default: "" },
+            mode: { type: String, default: "" },
+            preview_html: { type: String, default: "" }
+        },
+
+        refund_status: {
+            type: String,
+            enum: ["none", "requested", "approved", "processed", "rejected"],
+            default: "none"
+        },
+
+        refund_reason: {
+            type: String,
+            default: ""
+        },
+
+        refund_amount: {
+            type: Number,
+            default: 0,
+            min: 0
+        },
+
+        stripe_refund_id: {
+            type: String,
+            default: ""
+        },
+
+        refund_requested_at: {
+            type: Date,
+            default: null
+        },
+
+        refunded_at: {
+            type: Date,
+            default: null
         }
     },
     {

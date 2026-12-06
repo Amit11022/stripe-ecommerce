@@ -31,16 +31,29 @@ npm run dev
 This project is configured to support both live/test Stripe Hosted Checkout and an instant test simulator:
 
 1. **Stripe Test / Live Mode**:
-   - Add your Stripe API keys to `backend/.env`:
+   - Add your Stripe API keys to `backend/.env` (see [`backend/.env.example`](backend/.env.example)):
      ```env
      STRIPE_SECRET_KEY=sk_test_...
      STRIPE_PUBLISHABLE_KEY=pk_test_...
+     STRIPE_WEBHOOK_SECRET=whsec_...
      ```
    - When configured, clicking **"⚡ Proceed to Stripe Checkout"** generates a secure Stripe Checkout Session and redirects to Stripe's hosted checkout page.
-   - Upon payment completion, Stripe redirects back to `http://localhost:5173/?payment_status=success&session_id=...&order_id=...`, which verifies the transaction, marks the order as paid, and clears the cart.
+   - Upon completion, Stripe redirects to `/payment-success` (with `POST /api/orders/verify` as an idempotent fallback) or `/payment-failure` on cancellation. The Stripe webhook (`POST /api/orders/webhook`) acts as the source of truth so orders are still marked paid even if the browser is closed before returning.
 
-2. **Instant Simulator Mode (No Stripe Keys Required)**:
-   - If keys are not set, the built-in simulator automatically handles 1-click test checkout, creates confirmed orders, and records payments.
+2. **Local Stripe Webhook Testing (Stripe CLI)**:
+   ```bash
+   stripe login
+   stripe listen --all-snapshot --forward-to localhost:5000/api/orders/webhook
+   ```
+   - Copy the `whsec_...` signing secret printed by `stripe listen` into `backend/.env` as `STRIPE_WEBHOOK_SECRET=...`, then restart the backend.
+   - Trigger a synthetic test event:
+     ```bash
+     stripe trigger checkout.session.completed
+     ```
+   - To test full checkout end-to-end, proceed to Stripe Checkout in the app and pay with Stripe's test card **`4242 4242 4242 4242`** (any future expiry date and any 3-digit CVC).
+
+3. **Instant Simulator Mode (No Stripe Keys Required)**:
+   - If keys are not set (or when selecting **Instant Test Simulator** at checkout), the simulator creates confirmed orders, sends a confirmation email preview, generates an invoice, and supports failure simulation and refunds.
 
 ---
 

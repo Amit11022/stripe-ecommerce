@@ -1,9 +1,7 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { loginUser, registerUser } from "../services/authService";
 
 export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
-  if (!isOpen) return null;
-
   const [mode, setMode] = useState("login"); // "login" or "register"
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -11,6 +9,8 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+
+  if (!isOpen) return null;
 
   const resetForm = () => {
     setError("");
@@ -31,7 +31,7 @@ export default function AuthModal({ isOpen, onClose, onAuthSuccess }) {
         onAuthSuccess(data.user);
         onClose();
         return;
-      } catch (e) {
+      } catch {
         // If demo user doesn't exist yet, automatically register and login!
         await registerUser({ name: "Demo Shopper", email: demoEmail, password: demoPass });
         const data = await loginUser({ email: demoEmail, password: demoPass });

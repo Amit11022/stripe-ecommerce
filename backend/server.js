@@ -4,10 +4,20 @@ const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
 
+const { handleStripeWebhook } = require("./controllers/orderController");
+
 const app = express();
 
 // Middleware
 app.use(cors());
+
+// Stripe webhook requires the raw request body for signature verification
+app.post(
+    "/api/orders/webhook",
+    express.raw({ type: "application/json" }),
+    handleStripeWebhook
+);
+
 app.use(express.json());
 
 // API routes

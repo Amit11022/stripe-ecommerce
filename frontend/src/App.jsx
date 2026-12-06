@@ -1,7 +1,11 @@
-import React, { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback } from "react";
+import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import Products from "./pages/Products";
 import Cart from "./pages/Cart";
+import PaymentSuccess from "./pages/PaymentSuccess";
+import PaymentFailure from "./pages/PaymentFailure";
+import InvoicePage from "./pages/InvoicePage";
 import CheckoutModal from "./components/CheckoutModal";
 import OrdersModal from "./components/OrdersModal";
 import AuthModal from "./components/AuthModal";
@@ -10,10 +14,13 @@ import Toast from "./components/Toast";
 import { getProducts } from "./services/productService";
 import { getCart, addToCart, updateCartItem, removeCartItem, clearCart } from "./services/cartService";
 import { getMe, logoutUser } from "./services/authService";
-import { getStripeConfig, createCheckoutSession, verifySession } from "./services/orderService";
+import { getStripeConfig, createCheckoutSession } from "./services/orderService";
 import "./App.css";
 
 export default function App() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
   // App State
   const [user, setUser] = useState(null);
   const [products, setProducts] = useState([]);
@@ -75,7 +82,6 @@ export default function App() {
   // 2. Initial Setup: Check Auth, Load Products & Stripe Config
   useEffect(() => {
     const initializeApp = async () => {
-      // Check auth status
       try {
         const currentUser = await getMe();
         if (currentUser) {
@@ -85,18 +91,16 @@ export default function App() {
         console.error("Auth check failed:", err);
       }
 
-      // Load products catalog
       try {
         setLoadingProducts(true);
         const productList = await getProducts();
         setProducts(productList);
-      } catch (err) {
+      } catch {
         setProductsError("Unable to load store catalog. Please check backend connection.");
       } finally {
         setLoadingProducts(false);
       }
 
-      // Check Stripe gateway config
       try {
         const config = await getStripeConfig();
         setStripeConfig(config);
@@ -110,39 +114,43 @@ export default function App() {
 
   // Refresh cart when user changes
   useEffect(() => {
-    if (user) {
-      refreshCart();
-    } else {
-      setCart({ items: [], total: 0 });
-    }
-  }, [user, refreshCart]);
+    if (!user) return;
+    getCart()
+      .then((data) => {
+        setCart({
+          items: data.items || [],
+          total: data.total || 0
+        });
+      })
+      .catch((err) => {
+        console.error("Cart fetch error:", err);
+      });
+  }, [user]);
 
-  // 3. Handle Stripe Redirect Return (success or cancel)
+  // Support legacy query-param redirects (/?payment_status=success|cancel)
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    if (location.pathname !== "/") return;
+    const params = new URLSearchParams(location.search);
     const paymentStatus = params.get("payment_status");
     const sessionId = params.get("session_id");
     const orderId = params.get("order_id");
 
     if (paymentStatus === "success" && orderId) {
-      verifySession(sessionId, orderId)
-        .then(() => {
-          addToast("🎉 Stripe Payment Verified! Your order is confirmed.", "success");
-          refreshCart();
-          setIsOrdersOpen(true);
-        })
-        .catch((err) => {
-          console.error("Stripe verification failed:", err);
-          addToast("Order placed! Please check your order history.", "info");
-        });
-
-      // Clear search query params cleanly
-      window.history.replaceState({}, document.title, window.location.pathname);
+      navigate(
+        `/payment-success?order_id=${encodeURIComponent(orderId)}${
+          sessionId ? `&session_id=${encodeURIComponent(sessionId)}` : ""
+        }`,
+        { replace: true }
+      );
     } else if (paymentStatus === "cancel") {
-      addToast("Checkout was cancelled. Your items remain in your cart.", "info");
-      window.history.replaceState({}, document.title, window.location.pathname);
+      navigate(
+        `/payment-failure?reason=cancelled${
+          orderId ? `&order_id=${encodeURIComponent(orderId)}` : ""
+        }`,
+        { replace: true }
+      );
     }
-  }, [addToast, refreshCart]);
+  }, [location.pathname, location.search, navigate]);
 
   // ========================================
   // CART ACTIONS
@@ -204,7 +212,7 @@ export default function App() {
       await clearCart();
       await refreshCart();
       addToast("Cart has been cleared.", "info");
-    } catch (err) {
+    } catch {
       addToast("Failed to clear cart.", "error");
     }
   };
@@ -221,11 +229,22 @@ export default function App() {
     }
   };
 
-  const handleProcessCheckout = async (shippingAddress, useDemoMode) => {
+  const handleProcessCheckout = async (shippingAddress, useDemoMode, simulateFailure = false) => {
     setCheckoutLoading(true);
 
     try {
-      const response = await createCheckoutSession(shippingAddress, useDemoMode);
+      const response = await createCheckoutSession(
+        shippingAddress,
+        useDemoMode,
+        simulateFailure
+      );
+
+      if (response.isPaymentFailed && response.order) {
+        setIsCheckoutOpen(false);
+        addToast("Payment declined in test simulation.", "error");
+        navigate(`/payment-failure?order_id=${response.order._id}&reason=declined`);
+        return;
+      }
 
       if (response.isStripeRedirect && response.url) {
         addToast("Redirecting to Stripe Hosted Checkout...", "info");
@@ -234,10 +253,9 @@ export default function App() {
       }
 
       // Demo/Instant Checkout Mode
-      addToast("🎉 Order placed successfully! Thank you for your purchase.", "success");
       setCart({ items: [], total: 0 });
       setIsCheckoutOpen(false);
-      setIsOrdersOpen(true);
+      navigate(`/payment-success?order_id=${response.order._id}&mode=demo`);
     } catch (err) {
       console.error("Checkout processing error:", err);
       addToast(err.response?.data?.message || "Checkout failed. Please try again.", "error");
@@ -252,7 +270,6 @@ export default function App() {
   const handleAuthSuccess = (userData) => {
     setUser(userData);
     addToast(`Welcome, ${userData.name || "Customer"}!`, "success");
-    refreshCart();
   };
 
   const handleLogout = () => {
@@ -270,28 +287,61 @@ export default function App() {
       <Toast toasts={toasts} onDismiss={dismissToast} />
 
       {/* Top Navigation */}
-      <Navbar
-        cartCount={cartCount}
-        onOpenCart={() => setIsCartOpen(true)}
-        onOpenOrders={() => setIsOrdersOpen(true)}
-        onOpenAuth={() => setIsAuthOpen(true)}
-        user={user}
-        onLogout={handleLogout}
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        stripeConfig={stripeConfig}
-      />
-
-      {/* Main Catalog View */}
-      <main className="main-content">
-        <Products
-          products={products}
-          loading={loadingProducts}
-          error={productsError}
-          onAddToCart={handleAddToCart}
+      <div className="no-print">
+        <Navbar
+          cartCount={cartCount}
+          onOpenCart={() => setIsCartOpen(true)}
+          onOpenOrders={() => setIsOrdersOpen(true)}
+          onOpenAuth={() => setIsAuthOpen(true)}
+          user={user}
+          onLogout={handleLogout}
           searchQuery={searchQuery}
-          addingSku={addingSku}
+          setSearchQuery={setSearchQuery}
+          stripeConfig={stripeConfig}
         />
+      </div>
+
+      {/* Main Routed Content */}
+      <main className="main-content">
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <Products
+                products={products}
+                loading={loadingProducts}
+                error={productsError}
+                onAddToCart={handleAddToCart}
+                searchQuery={searchQuery}
+                addingSku={addingSku}
+              />
+            }
+          />
+          <Route
+            path="/payment-success"
+            element={
+              <PaymentSuccess
+                onRefreshCart={refreshCart}
+                onOpenOrders={() => setIsOrdersOpen(true)}
+                addToast={addToast}
+              />
+            }
+          />
+          <Route
+            path="/payment-failure"
+            element={
+              <PaymentFailure
+                onRetryCheckout={() => setIsCheckoutOpen(true)}
+                onOpenOrders={() => setIsOrdersOpen(true)}
+              />
+            }
+          />
+          <Route
+            path="/invoice/:id"
+            element={<InvoicePage addToast={addToast} />}
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
       </main>
 
       {/* Cart Slide-Over Drawer */}
@@ -309,33 +359,40 @@ export default function App() {
       )}
 
       {/* Checkout Modal */}
-      <CheckoutModal
-        isOpen={isCheckoutOpen}
-        onClose={() => setIsCheckoutOpen(false)}
-        cartItems={cart.items}
-        cartTotal={cart.total}
-        user={user}
-        onOpenAuth={() => setIsAuthOpen(true)}
-        onProcessCheckout={handleProcessCheckout}
-        stripeConfig={stripeConfig}
-        loading={checkoutLoading}
-      />
+      {isCheckoutOpen && (
+        <CheckoutModal
+          isOpen={isCheckoutOpen}
+          onClose={() => setIsCheckoutOpen(false)}
+          cartItems={cart.items}
+          cartTotal={cart.total}
+          user={user}
+          onOpenAuth={() => setIsAuthOpen(true)}
+          onProcessCheckout={handleProcessCheckout}
+          stripeConfig={stripeConfig}
+          loading={checkoutLoading}
+        />
+      )}
 
       {/* Orders History Modal */}
-      <OrdersModal
-        isOpen={isOrdersOpen}
-        onClose={() => setIsOrdersOpen(false)}
-      />
+      {isOrdersOpen && (
+        <OrdersModal
+          isOpen={isOrdersOpen}
+          onClose={() => setIsOrdersOpen(false)}
+          addToast={addToast}
+        />
+      )}
 
       {/* Auth / Login / Register Modal */}
-      <AuthModal
-        isOpen={isAuthOpen}
-        onClose={() => setIsAuthOpen(false)}
-        onAuthSuccess={handleAuthSuccess}
-      />
+      {isAuthOpen && (
+        <AuthModal
+          isOpen={isAuthOpen}
+          onClose={() => setIsAuthOpen(false)}
+          onAuthSuccess={handleAuthSuccess}
+        />
+      )}
 
       {/* Footer */}
-      <footer className="footer-container">
+      <footer className="footer-container no-print">
         <div className="footer-inner">
           <div className="footer-brand">
             <span className="footer-logo">⚡ ShopEase</span>
@@ -345,13 +402,13 @@ export default function App() {
           <div className="footer-columns">
             <div className="footer-col">
               <h4>Quick Links</h4>
-              <a href="#catalog" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Catalog</a>
+              <a href="#catalog" onClick={() => navigate("/")}>Catalog</a>
               <button onClick={() => setIsCartOpen(true)}>Shopping Cart</button>
               {user && <button onClick={() => setIsOrdersOpen(true)}>My Orders</button>}
             </div>
 
             <div className="footer-col">
-              <h4>Security & Payments</h4>
+              <h4>Security &amp; Payments</h4>
               <span>Stripe Checkout Verified</span>
               <span>256-Bit SSL Secured</span>
               <span>PCI-DSS Level 1 Compliant</span>
@@ -360,7 +417,7 @@ export default function App() {
         </div>
 
         <div className="footer-bottom">
-          <p>© {new Date().getFullYear()} ShopEase Platform. Built with React & Stripe API.</p>
+          <p>© {new Date().getFullYear()} ShopEase Platform. Built with React &amp; Stripe API.</p>
         </div>
       </footer>
     </div>

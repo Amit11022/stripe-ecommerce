@@ -1,4 +1,4 @@
-import React from "react";
+import { calculateOrderSummary, FREE_SHIPPING_THRESHOLD } from "../utils/pricing";
 
 export default function Cart({
   cartItems = [],
@@ -10,14 +10,9 @@ export default function Cart({
   onClose,
   loading = false
 }) {
-  const FREE_SHIPPING_THRESHOLD = 999;
-  const isFreeShipping = cartTotal >= FREE_SHIPPING_THRESHOLD;
   const amountNeeded = Math.max(0, FREE_SHIPPING_THRESHOLD - cartTotal);
   const progressPercent = Math.min(100, Math.round((cartTotal / FREE_SHIPPING_THRESHOLD) * 100));
-
-  const shippingCost = isFreeShipping ? 0 : 99;
-  const taxAmount = Math.round(cartTotal * 0.10);
-  const finalTotal = cartTotal + shippingCost + taxAmount;
+  const { isFreeShipping, shippingCost, taxAmount, finalTotal } = calculateOrderSummary(cartTotal);
 
   return (
     <div className="cart-drawer-overlay" onClick={onClose}>
