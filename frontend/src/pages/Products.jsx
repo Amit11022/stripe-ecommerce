@@ -177,12 +177,12 @@ export default function Products({
                 ? `No products matched "${searchQuery}". Try a different keyword.`
                 : "No products available in this category."}
             </p>
-            {searchQuery && (
+            {!searchQuery && selectedCategory !== "All" && (
               <button
                 className="clear-search-btn"
                 onClick={() => setSelectedCategory("All")}
               >
-                Reset Filters
+                Show All Categories
               </button>
             )}
           </div>

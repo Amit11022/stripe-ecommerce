@@ -5,35 +5,25 @@ console.log("==================================================");
 console.log("⚡ Starting ShopEase Fullstack with Stripe");
 console.log("==================================================");
 
-// Start backend
-const backend = spawn("node", ["server.js"], {
+const backend = spawn(process.execPath, ["server.js"], {
     cwd: path.join(__dirname, "backend"),
-    shell: true,
     env: process.env
 });
 
-backend.stdout.on("data", (data) => {
-    process.stdout.write(`[BACKEND] ${data}`);
-});
+backend.stdout.on("data", (data) => process.stdout.write(`[BACKEND] ${data}`));
+backend.stderr.on("data", (data) => process.stderr.write(`[BACKEND ERR] ${data}`));
 
-backend.stderr.on("data", (data) => {
-    process.stderr.write(`[BACKEND ERR] ${data}`);
-});
+const frontend = spawn(
+    process.execPath,
+    [path.join(__dirname, "frontend", "node_modules", "vite", "bin", "vite.js")],
+    {
+        cwd: path.join(__dirname, "frontend"),
+        env: process.env
+    }
+);
 
-// Start frontend
-const frontend = spawn("npm", ["run", "dev"], {
-    cwd: path.join(__dirname, "frontend"),
-    shell: true,
-    env: process.env
-});
-
-frontend.stdout.on("data", (data) => {
-    process.stdout.write(`[FRONTEND] ${data}`);
-});
-
-frontend.stderr.on("data", (data) => {
-    process.stderr.write(`[FRONTEND ERR] ${data}`);
-});
+frontend.stdout.on("data", (data) => process.stdout.write(`[FRONTEND] ${data}`));
+frontend.stderr.on("data", (data) => process.stderr.write(`[FRONTEND ERR] ${data}`));
 
 const cleanup = () => {
     console.log("\nShutting down backend and frontend services...");

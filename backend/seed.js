@@ -260,7 +260,7 @@ async function seedDatabase() {
             await Product.findOneAndUpdate(
                 { slug: item.slug },
                 { $set: item },
-                { upsert: true, new: true, setDefaultsOnInsert: true }
+                { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
             );
         }
 
